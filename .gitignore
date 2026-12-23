@@ -1,0 +1,9 @@
+/build/
+/sdk/
+/dist/
+*.exe
+*.raw
+*.mp4
+*.png
+*.dll
+__pycache__/
