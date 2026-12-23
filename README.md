@@ -1,3 +1,5 @@
+Yes this is just a small project I asked Claude to make for me for my own personal use, uploaded in case anyone else wants to do the same and/or develop it further themselves/with an agent if they so desire, enjoy! Or not! I don't care I just wanted it to exist.
+
 # DLSS 5 for Vegas Pro
 
 A video effect (OpenFX plugin) that applies NVIDIA DLSS 5 Neural Rendering to clips in VEGAS Pro. It works on ordinary
