@@ -17,6 +17,6 @@ set FX=fxc /nologo /T cs_5_0 /E main /O3
 %FX% /D MOTION=1 /Vn g_motion /Fh build\obj\motion.h src\shaders.hlsl >nul || exit /b 1
 %FX% /D FINISH=1 /Vn g_finish /Fh build\obj\finish.h src\shaders.hlsl >nul || exit /b 1
 set CF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_CRT_SECURE_NO_WARNINGS /Ibuild\obj /Isdk\dlss /Isdk\nvof /Isdk\openfx /Fobuild\obj\
-cl %CF% /LD src\engine.cpp src\plugin.cpp /Fe%OUT%\Win64\DLSS5ForVegasPro.ofx /link /IMPLIB:build\obj\plugin.lib d3d12.lib d3d11.lib dxgi.lib advapi32.lib || exit /b 1
+cl %CF% /LD src\engine.cpp src\plugin.cpp /Fe%OUT%\Win64\DLSS5ForVegasPro.ofx /link /IMPLIB:build\obj\plugin.lib d3d12.lib d3d11.lib dxgi.lib advapi32.lib version.lib || exit /b 1
 cl %CF% tests\host\host.cpp /Fetests\host\host.exe || exit /b 1
 echo BUILD OK

@@ -59,36 +59,71 @@ The result should be `2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E
 |---|---|
 | View | Finished picture, source, motion map or protected highlights |
 | Model | **Latest (310.9.16)** is newer and faster. **Original (310.8.0)** is slower and slightly stronger. Both are in the same file |
-| Passes | Runs DLSS 5 up to 4 times on each frame, for a stronger look |
+| Passes | How many times DLSS 5 runs on each frame, from 1 to 10. More is stronger and slower |
 | Strength | Mix between the original picture (0) and the DLSS 5 result (1) |
-| Intensity | How hard the model works |
+| Intensity | How strong the last pass is, from 0 to 1. The passes before it always run at full strength |
 | Style | Default, Natural or Cinematic |
 | Colour | Colour of the result, from greyscale to full |
-| Local Structure / Local Tone | Added detail / lighting changes |
-| Auto Mask, Skin Structure | NVIDIA's settings for people. Skin Structure made no difference in tests |
+| Local Structure / Local Tone | Added detail / lighting changes, from 0 to 2. Above 1, Local Structure mostly adds grain on the Latest model |
+| Auto Mask | Lets DLSS 5 find people and treat them separately |
+| Skin Structure | Added skin detail, from 0 to 1. Only works with Auto Mask on |
 | Motion Estimation | Keeps detail steady between frames. Off is slightly faster |
+| Reduce Reflection Lag | Old reflections fade sooner when you use 2 or more passes, but the picture flickers more. Off by default |
+| Same Look at Any Resolution | Makes 4K and small previews look as strong as 1080p, and 4K much faster. On by default |
+| Save GPU Memory | Keeps only the pass that is running on the GPU. Slower. The plugin also does this by itself when GPU memory is nearly full |
 | Protect Highlights | Keeps the original picture in very bright areas |
 | Linear Light Project | Only for 32-bit projects with a compositing gamma of 1.0 |
 
-**Passes:** 2 adds clearly more texture, 3 is heavy and stylised, and 4 can make skin blotchy. It is faster than stacking
-the effect, but Strength, Colour and Protect Highlights apply once at the end. Stack separate effects if you want
-different settings for each pass. Each extra pass uses about 270 MB of GPU memory at 1080p, or 700 MB at 4K, per clip.
+**Passes:** each pass works on the result of the one before, and Intensity sets only the last one. 3 passes at 0.5 means two
+full passes and one at half strength. 2 passes add clearly more texture, 3 is heavy and stylised, and 4 can make skin
+blotchy. 5 to 10 are just for fun: expect washed-out colours and crunchy edges.
+
+DLSS 5 remembers earlier frames to keep detail steady, which can make reflections lag, and with several passes the lag adds
+up. **Reduce Reflection Lag** lets only one pass remember. That can add flicker, which is often worse than the lag, so it is off by default.
+It does nothing with 1 pass, and it cannot fix lag between stacked effects.
+
+DLSS 5 changes a picture by a different amount at each resolution, and the Original model is clearly weaker at 4K. **Same Look at
+Any Resolution** runs it at 1080p size and adds only its changes to your full-size picture, which stays sharp. Turn it off to
+run DLSS 5 on every pixel, which can add slightly finer detail at 4K. It makes no difference at 1080p.
+
+This is faster than stacking the effect, but Strength, Colour and Protect Highlights apply once at the end. Stack separate
+effects if you want different settings for each pass.
+
+**GPU memory:** passes and stacked effects share most of it. At 1080p the first pass uses about 340 MB and each extra one 50 MB. At 4K
+with Same Look off it is about 860 MB and 190 MB. When GPU memory is nearly full, waiting passes move to normal memory until it
+is their turn. The picture stays the same, it only takes longer. This works with version 310.9.16 of the NVIDIA file; with any other
+version, passes neither share memory nor move, and **Save GPU Memory** does nothing.
+
+If Windows resets the graphics driver, the plugin starts DLSS 5 again by itself and redoes the frame, which takes a few seconds.
+After three resets in a minute it waits a minute before it tries again.
+
+**The picture can shift slightly when you stop playback.** While playing, DLSS 5 builds on earlier frames; a paused frame that is drawn again
+starts fresh. To compare settings, compare paused with paused or playing with playing.
+
+**Coming from version 0.4.0?** Intensity used to apply to every pass and now applies only to the last one. Clips with more
+than one pass and Intensity below 1 will look stronger than before. Clips that are not 1080p will also look different unless you turn
+off Same Look at Any Resolution.
 
 ## Speed
 
 Time per frame on the RTX 5070 Laptop GPU in 8-bit projects, not counting decoding and encoding:
 
-| Resolution | 1 pass | 2 passes | 3 passes | 4 passes | Original model, 1 pass |
+| Resolution | 1 pass | 2 | 3 | 4 | Original model, 1 pass |
 |---|---|---|---|---|---|
-| 1920x1080 | 10 ms | 17 ms | 25 ms | 33 ms | 15 ms |
-| 2560x1440 | 17 ms | 30 ms | 44 ms | 55 ms | 25 ms |
-| 3840x2160 | 40 ms | 67 ms | 93 ms | 120 ms | 57 ms |
+| 1920x1080 | 11 ms | 19 ms | 27 ms | 35 ms | 16 ms |
+| 3840x2160 | 19 ms | 25 ms | 32 ms | 39 ms | 23 ms |
+| 3840x2160, Same Look off | 44 ms | 70 ms | 95 ms | 125 ms | 61 ms |
+
+Intensity does not change the speed, except that 0 skips the last pass. 10 passes take about 85 ms at 1080p and 4K. With
+Same Look off they take about 0.3 seconds at 4K, and longer when other programs use much of the GPU memory.
 
 ## What has been tested
 
-- **In VEGAS Pro 2026, driver 621.47:** short clips in 8-bit projects, with 1 to 4 passes at 1080p and 1 to 2 at 4K. The
+- **In VEGAS Pro 2026, driver 621.47 (version 0.4.0):** short clips in 8-bit projects, with 1 to 4 passes at 1080p and 1 to 2 at 4K. The
   previous version also worked in a 4K 32-bit (video levels) project and as a Video Output FX.
-- **Outside VEGAS, in a small test program:** both models, 1 to 4 passes, up to 4K, in 8, 16 and 32-bit.
+- **Outside VEGAS, in a small test program:** both models, up to 4K, in 8, 16 and 32-bit. More than 4 passes
+  only in 8-bit.
+- **Not tested in VEGAS yet:** sharing and moving GPU memory, and starting again after a driver reset.
 - **Not tested:** long renders, 32-bit (full range) projects, other GPUs, other VEGAS versions, and other hosts such as
   DaVinci Resolve.
 
@@ -98,12 +133,14 @@ Reports are welcome. Please include your GPU, driver, VEGAS version and the log.
 
 - **It looks wrong or missing:** set **View** to **Final** and **Strength** to 1.
 - **It is very slow:** GPU memory may be full. Lower **Passes** or the preview quality.
+- **VEGAS itself runs out of GPU memory:** turn on **Save GPU Memory** in every DLSS 5 effect.
 - **Anything else:** the reason is in the log. Paste `%TEMP%\dlss5-for-vegas-pro.log` into the File Explorer address bar.
 
 | Log message | Fix |
 |---|---|
 | `nvngx_dlssnr.dll is missing` | Repeat step 2 and check the folder |
 | `the NVIDIA driver could not start DLSS 5` | Update the driver, then check the GPU and the file's hash |
+| `Windows reset the GPU` | The plugin carries on by itself. If it keeps happening, lower **Passes** or turn on **Same Look at Any Resolution** |
 | `motion estimation unavailable` | The effect still works, but detail may flicker more |
 
 Restart VEGAS after fixing a problem. To uninstall, close VEGAS and delete the `DLSS5ForVegasPro.ofx.bundle` folder.
