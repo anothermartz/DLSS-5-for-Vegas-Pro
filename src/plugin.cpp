@@ -12,26 +12,29 @@
 
 static OfxHost* gHost; static const OfxImageEffectSuiteV1* gFx; static const OfxPropertySuiteV1* gProp; static const OfxParameterSuiteV1* gParam;
 
-enum Id { VIEW, MODEL, PASSES, STRENGTH, INTENSITY, STYLE, COLOR, STRUCTURE, TONE, AUTOMASK, SKIN, MOTION, HL_ON, HL_START, HL_SOFT, HL_MIX, LINEAR, COUNT };
-struct Def { const char *name, *label, *type, *hint; double def, lo, hi; const char* choices[4]; };
+enum Id { VIEW, MODEL, PASSES, STRENGTH, INTENSITY, STYLE, COLOR, STRUCTURE, TONE, AUTOMASK, SKIN, MOTION, LESS_LAG, SAME_LOOK, SAVE_MEMORY, HL_ON, HL_START, HL_SOFT, HL_MIX, LINEAR, COUNT };
+struct Def { const char *name, *label, *type, *hint; double def, lo, hi; const char* choices[kNrMaxPasses]; };
 static const Def kDefs[COUNT] = {
-  {"view", "View", kOfxParamTypeChoice, "Show the finished picture, the untouched source, or what the effect works from.", 0, 0, 0, {"Final", "Source", "Motion map", "Protected highlights"}},
-  {"model", "Model", kOfxParamTypeChoice, "Latest is newer and faster. Original is the first DLSS 5 model: slower, with a slightly stronger look. Both are inside the same nvngx_dlssnr.dll.", 0, 0, 0, {"Latest (310.9.16)", "Original (310.8.0)"}},
-  {"passes", "Passes", kOfxParamTypeChoice, "How many times DLSS 5 runs on each frame, each pass working on the result of the one before. More is stronger, slower and uses more GPU memory. The other settings apply to every pass; Strength, Colour and Protect Highlights apply once at the end.", 0, 0, 0, {"1", "2", "3", "4"}},
-  {"strength", "Strength", kOfxParamTypeDouble, "Mix between the original (0) and the DLSS 5 result (1).", 1, 0, 1},
-  {"intensity", "Intensity", kOfxParamTypeDouble, "How hard the DLSS 5 model itself works.", 1, 0, 2},
-  {"style", "Style", kOfxParamTypeChoice, "Look built into the DLSS 5 model.", 0, 0, 0, {"Default", "Natural", "Cinematic"}},
-  {"color", "Colour", kOfxParamTypeDouble, "Colour of the DLSS 5 result: 0 is greyscale, 1 is full.", 1, 0, 1},
-  {"structure", "Local Structure", kOfxParamTypeDouble, "Strength of added detail and shape.", 1, 0, 2},
+  {"view", "View", kOfxParamTypeChoice, "What to show.", 0, 0, 0, {"Final", "Source", "Motion map", "Protected highlights"}},
+  {"model", "Model", kOfxParamTypeChoice, "Latest is faster. Original looks a bit stronger.", 0, 0, 0, {"Latest (310.9.16)", "Original (310.8.0)"}},
+  {"passes", "Passes", kOfxParamTypeChoice, "Times DLSS 5 runs per frame. More is stronger but slower.", 0, 0, 0, {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}},
+  {"strength", "Strength", kOfxParamTypeDouble, "Mix of the source (0) and the DLSS 5 result (1).", 1, 0, 1},
+  {"intensity", "Intensity", kOfxParamTypeDouble, "Strength of the last pass. Earlier passes run in full.", 1, 0, 1},
+  {"style", "Style", kOfxParamTypeChoice, "Look built into the model.", 0, 0, 0, {"Default", "Natural", "Cinematic"}},
+  {"color", "Colour", kOfxParamTypeDouble, "0 is greyscale, 1 is full colour.", 1, 0, 1},
+  {"structure", "Local Structure", kOfxParamTypeDouble, "Added detail. Above 1, Latest gets grainy.", 1, 0, 2},
   {"tone", "Local Tone", kOfxParamTypeDouble, "Strength of lighting changes.", 1, 0, 2},
-  {"automask", "Auto Mask", kOfxParamTypeBoolean, "Let the model find people and treat them separately.", 0},
-  {"skin", "Skin Structure", kOfxParamTypeDouble, "Skin detail. -1 leaves it to the model.", -1, -1, 2},
-  {"motion", "Motion Estimation", kOfxParamTypeChoice, "Tracks movement between frames to keep detail steady. Off is slightly faster.", 2, 0, 0, {"Off", "Fast", "Balanced", "Best"}},
-  {"hlprotect", "Protect Highlights", kOfxParamTypeBoolean, "Keep the original picture in very bright areas.", 1},
+  {"automask", "Auto Mask", kOfxParamTypeBoolean, "Finds people and treats them separately.", 0},
+  {"skin", "Skin Structure", kOfxParamTypeDouble, "Added skin detail. Needs Auto Mask.", 1, 0, 1},
+  {"motion", "Motion Estimation", kOfxParamTypeChoice, "Keeps detail steady in motion. Off is slightly faster.", 2, 0, 0, {"Off", "Fast", "Balanced", "Best"}},
+  {"lesslag", "Reduce Reflection Lag", kOfxParamTypeBoolean, "Old reflections fade sooner, but the picture flickers more.", 0},
+  {"samelook", "Same Look at Any Resolution", kOfxParamTypeBoolean, "Makes 4K and small previews look as strong as 1080p.", 1},
+  {"savememory", "Save GPU Memory", kOfxParamTypeBoolean, "Slower. Happens by itself when GPU memory is nearly full.", 0},
+  {"hlprotect", "Protect Highlights", kOfxParamTypeBoolean, "Keeps the source in very bright areas.", 1},
   {"hlstart", "Highlight Threshold", kOfxParamTypeDouble, "Brightness where protection begins.", .80, 0, 1},
   {"hlsoft", "Highlight Softness", kOfxParamTypeDouble, "Width of the blend into protected areas.", .15, 0, 1},
-  {"hlmix", "Highlight Amount", kOfxParamTypeDouble, "How much of the original returns in protected areas.", 1, 0, 1},
-  {"linear", "Linear Light Project", kOfxParamTypeBoolean, "Turn on only for 32-bit projects with a compositing gamma of 1.0.", 0},
+  {"hlmix", "Highlight Amount", kOfxParamTypeDouble, "How much of the source returns there.", 1, 0, 1},
+  {"linear", "Linear Light Project", kOfxParamTypeBoolean, "Only for 32-bit projects with compositing gamma 1.0.", 0},
 };
 struct Instance { OfxImageClipHandle src{}, dst{}; OfxParamHandle p[COUNT]{}; uint64_t id = 0; int frames = 0; double fetch = 0, engine = 0; NrTimings sum{}; };
 static std::atomic<uint64_t> gNext{1};
@@ -62,7 +65,7 @@ static OfxStatus DescribeInContext(OfxImageEffectHandle e) {
       for (auto k : {kOfxParamPropMax, kOfxParamPropDisplayMax}) gProp->propSetDouble(p, k, 0, d.hi);
     } else {
       gProp->propSetInt(p, kOfxParamPropDefault, 0, (int)d.def);
-      for (int i = 0; i < 4 && d.choices[i]; ++i) gProp->propSetString(p, kOfxParamPropChoiceOption, i, d.choices[i]);
+      for (int i = 0; i < kNrMaxPasses && d.choices[i]; ++i) gProp->propSetString(p, kOfxParamPropChoiceOption, i, d.choices[i]);
     }
   }
   return kOfxStatOK;
@@ -104,13 +107,13 @@ static OfxStatus Render(OfxImageEffectHandle e, OfxPropertySetHandle in) {
   // Timeline thumbnails and "Source" view need no GPU work.
   if (view == 1 || s.W() < 128 || s.H() < 72) return PassThrough(s, o) ? kOfxStatOK : kOfxStatFailed;
   NrFrame f{}; f.width = s.W(); f.height = s.H(); f.format = s.bytes == 1 ? NR_RGBA8 : s.bytes == 2 ? NR_RGBA16 : NR_RGBA32F; f.session = d->id; f.frame = time;
-  f.src = s.Top(); f.srcPitch = -int64_t(s.row); f.dst = o.Top(); f.dstPitch = -int64_t(o.row); f.motion = whole(MOTION); f.style = whole(STYLE); f.preset = whole(MODEL) == 1 ? 1 : 2; f.passes = whole(PASSES) + 1; f.autoMask = whole(AUTOMASK); f.linearLight = whole(LINEAR);
-  f.view = view == 2 ? 1 : view == 3 ? 2 : 0; f.intensity = num(INTENSITY); f.localStructure = num(STRUCTURE); f.localTone = num(TONE); f.skin = num(SKIN); f.globalTone = -1; f.detail = num(STRENGTH); f.color = num(COLOR);
+  f.src = s.Top(); f.srcPitch = -int64_t(s.row); f.dst = o.Top(); f.dstPitch = -int64_t(o.row); f.motion = whole(MOTION); f.style = whole(STYLE); f.preset = whole(MODEL) == 1 ? 1 : 2; f.autoMask = whole(AUTOMASK); f.linearLight = whole(LINEAR); f.lessLag = whole(LESS_LAG); f.sameLook = whole(SAME_LOOK); f.saveMemory = whole(SAVE_MEMORY);
+  f.view = view == 2 ? 1 : view == 3 ? 2 : 0; f.intensity = whole(PASSES) + std::clamp(num(INTENSITY), 0.f, 1.f); f.localStructure = num(STRUCTURE); f.localTone = num(TONE); f.skin = num(SKIN); f.globalTone = -1; f.detail = num(STRENGTH); f.color = num(COLOR);
   f.hlStart = num(HL_START); f.hlEnd = (std::min)(1.f, f.hlStart + num(HL_SOFT)); f.hlMix = whole(HL_ON) || view == 3 ? num(HL_MIX) : 0;
   const double t1 = Ms(); NrTimings t{}; if (!NrRender(f, NrRuntimeDir(), &t)) return kOfxStatFailed;
   d->fetch += t1 - t0; d->engine += Ms() - t1; d->sum.gpuNeural += t.gpuNeural; d->sum.usedMotion += t.usedMotion; d->sum.reset += t.reset;
   if (++d->frames == 60) {
-    NrLog("instance %llu, 60 frames to %.0f: %dx%d %d-bit, passes %d, host picture %.1f ms, engine %.1f ms (DLSS %.1f), motion used %d, restarts %d", d->id, time, f.width, f.height, s.bytes * 8, f.passes, d->fetch / 60, d->engine / 60, d->sum.gpuNeural / 60, d->sum.usedMotion, d->sum.reset);
+    NrLog("instance %llu, 60 frames to %.0f: %dx%d %d-bit, passes %d, intensity %.2f, host picture %.1f ms, engine %.1f ms (DLSS %.1f), motion used %d, restarts %d", d->id, time, f.width, f.height, s.bytes * 8, whole(PASSES) + 1, num(INTENSITY), d->fetch / 60, d->engine / 60, d->sum.gpuNeural / 60, d->sum.usedMotion, d->sum.reset);
     d->frames = 0; d->fetch = d->engine = 0; d->sum = {};
   }
   return kOfxStatOK;
