@@ -3,7 +3,7 @@ W,H=1920,1080; size=W*H*4
 i32,f,p=C.c_int32,C.c_float,C.c_void_p
 class Frame(C.Structure):
     _fields_=[("width",i32),("height",i32),("format",i32),("reset",i32),("session",C.c_uint64),("frame",C.c_double),("src",p),("srcPitch",C.c_int64),("dst",p),("dstPitch",C.c_int64)]+\
-    [(n,i32) for n in "motion preset style autoMask uiCorrection linearLight view".split()]+[(n,f) for n in "intensity localStructure localTone skin globalTone detail color hlStart hlEnd hlMix".split()]+[("passes",i32),("depth",p)]
+    [(n,i32) for n in "motion preset style autoMask uiCorrection linearLight view lessLag sameLook saveMemory".split()]+[(n,f) for n in "intensity localStructure localTone skin globalTone detail color hlStart hlEnd hlMix".split()]+[("depth",p)]
 T="copyIn submit wait copyOut gpuPrep gpuMotion gpuNeural gpuFinish".split()
 class Tm(C.Structure): _fields_=[(n,f) for n in T]+[("usedMotion",i32),("reset",i32)]
 def load(ofx):
@@ -13,7 +13,7 @@ def clip(path,n,ss="5"):
     return [C.create_string_buffer(r[i*size:(i+1)*size],size) for i in range(n)]
 def render(dll,src,frame,sess=1,**kw):
     out=C.create_string_buffer(size); q=Frame(width=W,height=H,session=sess,frame=frame,src=C.addressof(src),srcPitch=W*4,dst=C.addressof(out),dstPitch=W*4,
-      motion=2,intensity=1,localStructure=1,localTone=1,skin=-1,globalTone=-1,detail=1,color=1,hlStart=.8,hlEnd=.95,hlMix=0,passes=1)
+      motion=2,intensity=1,localStructure=1,localTone=1,skin=-1,globalTone=-1,detail=1,color=1,hlStart=.8,hlEnd=.95,hlMix=0)
     for k,v in kw.items(): setattr(q,k,v)
     t=Tm(); a=time.perf_counter(); ok=dll.NrTestRender(C.byref(q),C.byref(t)); ms=(time.perf_counter()-a)*1000
     return ok,out,ms,t
